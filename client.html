@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice Assistant Client</title>
+    <script type="module">
+        import * as LivekitClient from 'https://cdn.jsdelivr.net/npm/livekit-client@2.5.10/+esm';
+        window.LivekitClient = LivekitClient;
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            max-width: 500px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .status {
+            text-align: center;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+
+        .status.disconnected {
+            background: #fee;
+            color: #c33;
+        }
+
+        .status.connecting {
+            background: #ffc;
+            color: #993;
+        }
+
+        .status.connected {
+            background: #efe;
+            color: #3c3;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #555;
+            font-weight: 500;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s ease;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-bottom: 10px;
+        }
+
+        .connect-btn {
+            background: #667eea;
+            color: white;
+        }
+
+        .connect-btn:hover:not(:disabled) {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .disconnect-btn {
+            background: #ef4444;
+            color: white;
+        }
+
+        .disconnect-btn:hover:not(:disabled) {
+            background: #dc2626;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(239, 68, 68, 0.4);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .mic-indicator {
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .mic-icon {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: #667eea;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 32px;
+            transition: all 0.3s ease;
+        }
+
+        .mic-icon.active {
+            background: #ef4444;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                transform: scale(1);
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+            }
+            50% {
+                transform: scale(1.05);
+                box-shadow: 0 0 0 20px rgba(239, 68, 68, 0);
+            }
+        }
+
+        .audio-container {
+            margin-top: 20px;
+        }
+
+        .info {
+            background: #f0f9ff;
+            border-left: 4px solid #667eea;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+            font-size: 14px;
+            color: #555;
+        }
+
+        .transcript {
+            background: #f9fafb;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 20px;
+            max-height: 200px;
+            overflow-y: auto;
+            font-size: 14px;
+            color: #333;
+        }
+
+        .transcript-item {
+            margin-bottom: 10px;
+            padding: 8px;
+            border-radius: 4px;
+        }
+
+        .transcript-item.user {
+            background: #e0e7ff;
+            text-align: right;
+        }
+
+        .transcript-item.agent {
+            background: #f3e8ff;
+        }
+
+        .transcript-label {
+            font-weight: 600;
+            font-size: 12px;
+            margin-bottom: 4px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎙️ Voice Assistant</h1>
+        <p class="subtitle">Powered by LiveKit & Groq</p>
+
+        <div id="status" class="status disconnected">
+            Disconnected
+        </div>
+
+        <div id="setupForm">
+            <div class="input-group">
+                <label for="username">Your Name:</label>
+                <input type="text" id="username" placeholder="Enter your name" value="User">
+            </div>
+
+            <div class="input-group">
+                <label for="roomName">Room Name:</label>
+                <input type="text" id="roomName" placeholder="Enter room name" value="voice-assistant-room">
+            </div>
+
+            <button class="connect-btn" onclick="connect()">
+                Connect to Voice Assistant
+            </button>
+        </div>
+
+        <div id="connectedView" class="hidden">
+            <div class="mic-indicator">
+                <div id="micIcon" class="mic-icon">🎤</div>
+            </div>
+
+            <button class="disconnect-btn" onclick="disconnect()">
+                Disconnect
+            </button>
+
+            <div class="transcript" id="transcript">
+                <div style="text-align: center; color: #999;">
+                    Conversation will appear here...
+                </div>
+            </div>
+
+            <div class="audio-container" id="audioContainer"></div>
+        </div>
+
+        <div class="info">
+            <strong>💡 Tip:</strong> Click connect and start speaking! The AI assistant will respond to your voice.
+        </div>
+    </div>
+
+    <script type="module">
+        import * as LivekitClient from 'https://cdn.jsdelivr.net/npm/livekit-client@2.5.10/+esm';
+        
+        const API_URL = 'http://localhost:5000';
+        let room = null;
+        let isConnected = false;
+
+        function updateStatus(message, type) {
+            const statusEl = document.getElementById('status');
+            statusEl.textContent = message;
+            statusEl.className = `status ${type}`;
+        }
+
+        function addTranscript(text, speaker) {
+            const transcriptEl = document.getElementById('transcript');
+            
+            // Clear placeholder if it exists
+            if (transcriptEl.children.length === 1 && transcriptEl.children[0].style.textAlign === 'center') {
+                transcriptEl.innerHTML = '';
+            }
+
+            const item = document.createElement('div');
+            item.className = `transcript-item ${speaker}`;
+            
+            const label = document.createElement('div');
+            label.className = 'transcript-label';
+            label.textContent = speaker === 'user' ? 'You' : 'Assistant';
+            
+            const content = document.createElement('div');
+            content.textContent = text;
+            
+            item.appendChild(label);
+            item.appendChild(content);
+            transcriptEl.appendChild(item);
+            
+            // Auto scroll to bottom
+            transcriptEl.scrollTop = transcriptEl.scrollHeight;
+        }
+
+        async function connect() {
+            try {
+                updateStatus('Connecting...', 'connecting');
+                
+                const username = document.getElementById('username').value || 'User';
+                const roomName = document.getElementById('roomName').value || 'voice-assistant-room';
+
+                // Start/dispatch the agent into the room (best-effort)
+                try {
+                    await fetch(`${API_URL}/start-agent?room=${encodeURIComponent(roomName)}`);
+                } catch (e) {
+                    console.warn('Failed to start agent (continuing):', e);
+                }
+
+                // Get token from API
+                const response = await fetch(`${API_URL}/token?room=${encodeURIComponent(roomName)}&username=${encodeURIComponent(username)}`);
+                
+                if (!response.ok) {
+                    throw new Error('Failed to get token from API server');
+                }
+
+                const data = await response.json();
+                console.log('Token received:', data);
+
+                // Connect to LiveKit room
+                room = new LivekitClient.Room({
+                    adaptiveStream: true,
+                    dynacast: true,
+                });
+
+                // Set up event listeners
+                room.on(LivekitClient.RoomEvent.TrackSubscribed, handleTrackSubscribed);
+                room.on(LivekitClient.RoomEvent.TrackUnsubscribed, handleTrackUnsubscribed);
+                room.on(LivekitClient.RoomEvent.Disconnected, handleDisconnect);
+                room.on(LivekitClient.RoomEvent.DataReceived, handleDataReceived);
+
+                // Connect to the room
+                await room.connect(data.url, data.token);
+                
+                // Enable microphone
+                await room.localParticipant.setMicrophoneEnabled(true);
+
+                isConnected = true;
+                updateStatus('Connected - Speak now!', 'connected');
+                
+                // Switch views
+                document.getElementById('setupForm').classList.add('hidden');
+                document.getElementById('connectedView').classList.remove('hidden');
+
+                console.log('Connected to room:', roomName);
+                
+            } catch (error) {
+                console.error('Connection error:', error);
+                updateStatus(`Error: ${error.message}`, 'disconnected');
+            }
+        }
+
+        function handleTrackSubscribed(track, publication, participant) {
+            console.log('Track subscribed:', track.kind, 'from', participant.identity);
+            
+            if (track.kind === LivekitClient.Track.Kind.Audio) {
+                const audioEl = track.attach();
+                audioEl.autoplay = true;
+                document.getElementById('audioContainer').appendChild(audioEl);
+                
+                // Show mic as active when agent speaks
+                const micIcon = document.getElementById('micIcon');
+                micIcon.classList.add('active');
+                micIcon.textContent = '🔊';
+                
+                audioEl.onended = () => {
+                    micIcon.classList.remove('active');
+                    micIcon.textContent = '🎤';
+                };
+            }
+        }
+
+        function handleTrackUnsubscribed(track, publication, participant) {
+            console.log('Track unsubscribed:', track.kind);
+            track.detach().forEach(el => el.remove());
+        }
+
+        function handleDataReceived(payload, participant) {
+            try {
+                const decoder = new TextDecoder();
+                const data = JSON.parse(decoder.decode(payload));
+                console.log('Data received:', data);
+                
+                // Handle transcription data if available
+                if (data.text && data.speaker) {
+                    addTranscript(data.text, data.speaker);
+                }
+            } catch (error) {
+                console.error('Error parsing data:', error);
+            }
+        }
+
+        function handleDisconnect() {
+            console.log('Disconnected from room');
+            disconnect();
+        }
+
+        async function disconnect() {
+            if (room) {
+                await room.disconnect();
+                room = null;
+            }
+            
+            isConnected = false;
+            updateStatus('Disconnected', 'disconnected');
+            
+            // Clear audio elements
+            document.getElementById('audioContainer').innerHTML = '';
+            
+            // Switch views
+            document.getElementById('setupForm').classList.remove('hidden');
+            document.getElementById('connectedView').classList.add('hidden');
+            
+            // Reset transcript
+            document.getElementById('transcript').innerHTML = '<div style="text-align: center; color: #999;">Conversation will appear here...</div>';
+        }
+
+        // Monitor local microphone activity
+        setInterval(() => {
+            if (room && room.localParticipant) {
+                const micTrack = room.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
+                const micIcon = document.getElementById('micIcon');
+                
+                if (micTrack && micTrack.isMuted === false && micIcon.textContent === '🎤') {
+                    // Could add visual feedback for speaking
+                }
+            }
+        }, 100);
+
+        // Make functions global
+        window.connect = connect;
+        window.disconnect = disconnect;
+    </script>
+</body>
+</html>
